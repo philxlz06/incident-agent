@@ -7,7 +7,9 @@ authors = [
     { name = "Philip Shaji Baby", email = "philipshajibaby@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "agent-runtime",
+]
 
 [project.scripts]
 incident-agent = "incident_agent:main"
@@ -15,3 +17,6 @@ incident-agent = "incident_agent:main"
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.uv.sources]
+agent-runtime = { git = "https://github.com/philxlz06/agent-runtime", rev = "v0.2.0" }
