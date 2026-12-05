@@ -9,6 +9,26 @@ services:
       - "5433:5432"
     volumes:
       - runtime-data:/var/lib/postgresql/data
+  runtime-api:
+    build: .
+    command: ["uvicorn", "agent_runtime.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql://runtime:runtime@runtime-db:5432/runtime
+      ADMIN_API_KEY: dev-admin-key
+    ports:
+      - "8001:8000"
+    depends_on:
+      - runtime-db
+
+  agent-worker:
+    build: .
+    command: ["python", "-m", "agent_runtime.worker"]
+    environment:
+      DATABASE_URL: postgresql://runtime:runtime@runtime-db:5432/runtime
+      WORKFLOW_MODULES: incident_agent.workflows
+    restart: unless-stopped
+    depends_on:
+      - runtime-api
 
 volumes:
   runtime-data:
