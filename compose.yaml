@@ -56,6 +56,17 @@ services:
       interval: 2s
       retries: 10
 
+  shop-api:
+    build: ./shop
+    environment:
+      DATABASE_URL: postgresql://shop:shop@shop-db:5432/shop
+    ports:
+      - "8003:8000"
+    depends_on:
+      shop-db:
+        condition: service_healthy
+
+        
 volumes:
   runtime-data:
   shop-data:
