@@ -65,6 +65,11 @@ services:
     depends_on:
       shop-db:
         condition: service_healthy
+        
+  fake-llm:
+    build: ./fake-llm
+    ports:
+      - "8004:8000"
 
         
 volumes:
