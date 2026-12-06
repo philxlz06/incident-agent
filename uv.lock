@@ -243,6 +243,8 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "agent-runtime" },
+    { name = "fastapi" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -252,7 +254,11 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "agent-runtime", git = "https://github.com/philxlz06/agent-runtime?rev=v0.2.0" }]
+requires-dist = [
+    { name = "agent-runtime", git = "https://github.com/philxlz06/agent-runtime?rev=v0.2.0" },
+    { name = "fastapi", specifier = ">=0.165.1" },
+    { name = "uvicorn", specifier = ">=0.55.0" },
+]
 
 [package.metadata.requires-dev]
 dev = [

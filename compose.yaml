@@ -29,6 +29,16 @@ services:
     restart: unless-stopped
     depends_on:
       - runtime-api
+      
+  alert-webhook:
+    build: .
+    command: ["uvicorn", "incident_agent.webhook:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql://runtime:runtime@runtime-db:5432/runtime
+    ports:
+      - "8002:8000"
+    depends_on:
+      - runtime-api
 
 volumes:
   runtime-data:
