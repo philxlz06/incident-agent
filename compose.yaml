@@ -69,13 +69,26 @@ services:
       fake-llm:
         condition: service_started
   
-        
   fake-llm:
     build: ./fake-llm
     ports:
       - "8004:8000"
 
+  prometheus:
+    image: prom/prometheus:v3.0.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      - shop-api
+
         
 volumes:
   runtime-data:
   shop-data:
+  prometheus-data:
