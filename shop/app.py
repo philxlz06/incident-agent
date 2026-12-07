@@ -11,7 +11,7 @@ import asyncio
 import httpx
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://shop:shop@localhost:5434/shop")
-pool = AsyncConnectionPool(DATABASE_URL, open=False)
+pool = AsyncConnectionPool(DATABASE_URL, open=False, timeout=3)
 
 @asynccontextmanager
 async def lifespan(app):
