@@ -1,0 +1,12 @@
+route:
+  receiver: incident-agent
+  group_by: ["alertname", "service"]
+  group_wait: 5s          # wait 5s to bundle alerts that fire together
+  group_interval: 30s     # min gap before sending updates for the same group
+  repeat_interval: 1h     # re-send a still-firing alert at most once an hour
+
+receivers:
+  - name: incident-agent
+    webhook_configs:
+      - url: http://alert-webhook:8000/alerts
+        send_resolved: true
