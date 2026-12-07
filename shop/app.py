@@ -5,6 +5,9 @@ from fastapi import FastAPI, HTTPException
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 
+import asyncio
+import httpx
+
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://shop:shop@localhost:5434/shop")
 pool = AsyncConnectionPool(DATABASE_URL, open=False)
 
@@ -51,3 +54,42 @@ async def create_order(order: OrderIn):
             )
             order_id = (await cur.fetchone())[0]
     return {"order_id": order_id, "total_cents": row[0] * order.quantity}
+
+
+LLM_URL = os.environ.get("LLM_URL", "http://localhost:8004")
+LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "5"))
+MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "3"))
+BACKOFF_BASE = float(os.environ.get("LLM_BACKOFF_BASE", "0.5"))
+
+class SupportIn(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+
+async def ask_llm(question):
+    """Ask the LLM provider. Retries 429/5xx with backoff; gives up cleanly otherwise."""
+    payload = {"model": "fake-claude", "max_tokens": 300,
+               "messages": [{"role": "user", "content": question}]}
+    async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                resp = await client.post(f"{LLM_URL}/v1/messages", json=payload)
+            except httpx.TimeoutException:
+                raise HTTPException(status_code=504, detail="AI provider timed out")
+
+            if resp.status_code == 200:
+                try:
+                    return resp.json()["content"][0]["text"]
+                except (KeyError, IndexError, TypeError, ValueError):
+                    raise HTTPException(status_code=502, detail="AI provider sent a malformed response")
+
+            if resp.status_code == 429 or resp.status_code >= 500:      # "server broke" family
+                if attempt == MAX_RETRIES:
+                    raise HTTPException(status_code=503, detail="AI provider unavailable, try again later")
+                retry_after = float(resp.headers.get("retry-after", 0))          # the header fake-llm sends
+                await asyncio.sleep(max(retry_after, BACKOFF_BASE * 2 ** attempt))   # wait doubles each try
+                continue
+
+            raise HTTPException(status_code=502, detail=f"AI provider returned {resp.status_code}")
+
+@app.post("/support")
+async def support(body: SupportIn):
+    return {"answer": await ask_llm(body.question)}
