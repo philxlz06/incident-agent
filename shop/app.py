@@ -4,7 +4,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
-
+import time
+from fastapi import Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 import asyncio
 import httpx
 
@@ -61,8 +63,16 @@ LLM_TIMEOUT = float(os.environ.get("LLM_TIMEOUT", "5"))
 MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "3"))
 BACKOFF_BASE = float(os.environ.get("LLM_BACKOFF_BASE", "0.5"))
 
+
+REQUESTS = Counter("shop_http_requests_total", "HTTP requests", ["method", "path", "status"])
+LATENCY = Histogram("shop_http_request_duration_seconds", "HTTP request duration", ["method", "path"])
+LLM_CALLS = Counter("shop_llm_calls_total", "Calls to the LLM provider, one per attempt", ["outcome"])
+LLM_LATENCY = Histogram("shop_llm_call_duration_seconds", "LLM call duration, one per attempt")
+
+
 class SupportIn(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
+
 
 async def ask_llm(question):
     """Ask the LLM provider. Retries 429/5xx with backoff; gives up cleanly otherwise."""
@@ -71,25 +81,54 @@ async def ask_llm(question):
     async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
         for attempt in range(MAX_RETRIES + 1):
             try:
+                t = time.perf_counter()
                 resp = await client.post(f"{LLM_URL}/v1/messages", json=payload)
+                LLM_LATENCY.observe(time.perf_counter() - t)
             except httpx.TimeoutException:
+                LLM_CALLS.labels(outcome="timeout").inc()
                 raise HTTPException(status_code=504, detail="AI provider timed out")
 
             if resp.status_code == 200:
                 try:
-                    return resp.json()["content"][0]["text"]
+                    answer = resp.json()["content"][0]["text"]
                 except (KeyError, IndexError, TypeError, ValueError):
+                    LLM_CALLS.labels(outcome="malformed").inc()
                     raise HTTPException(status_code=502, detail="AI provider sent a malformed response")
+                LLM_CALLS.labels(outcome="ok").inc()
+                return answer
 
-            if resp.status_code == 429 or resp.status_code >= 500:      # "server broke" family
+            if resp.status_code == 429 or resp.status_code >= 500:
+                LLM_CALLS.labels(outcome="rate_limited" if resp.status_code == 429 else "server_error").inc()
                 if attempt == MAX_RETRIES:
                     raise HTTPException(status_code=503, detail="AI provider unavailable, try again later")
-                retry_after = float(resp.headers.get("retry-after", 0))          # the header fake-llm sends
-                await asyncio.sleep(max(retry_after, BACKOFF_BASE * 2 ** attempt))   # wait doubles each try
+                retry_after = float(resp.headers.get("retry-after", 0))
+                await asyncio.sleep(max(retry_after, BACKOFF_BASE * 2 ** attempt))
                 continue
 
+            LLM_CALLS.labels(outcome="unexpected").inc()
             raise HTTPException(status_code=502, detail=f"AI provider returned {resp.status_code}")
 
+        
 @app.post("/support")
 async def support(body: SupportIn):
     return {"answer": await ask_llm(body.question)}
+
+
+@app.middleware("http")
+async def track_requests(request: Request, call_next):
+    """Runs around EVERY request: start a timer, let the endpoint run, record the result."""
+    start = time.perf_counter()
+    status = 500                                   # if the endpoint crashes, count it as a 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        route = request.scope.get("route")
+        path = route.path if route else "unmatched"
+        REQUESTS.labels(request.method, path, str(status)).inc()
+        LATENCY.labels(request.method, path).observe(time.perf_counter() - start)
+
+@app.get("/metrics")
+async def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
