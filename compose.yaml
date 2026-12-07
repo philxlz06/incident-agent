@@ -9,6 +9,7 @@ services:
       - "5433:5432"
     volumes:
       - runtime-data:/var/lib/postgresql/data
+
   runtime-api:
     build: .
     command: ["uvicorn", "agent_runtime.api:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -87,6 +88,17 @@ services:
       - "9090:9090"
     depends_on:
       - shop-api
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    depends_on:
+      - alert-webhook
 
         
 volumes:
