@@ -60,11 +60,15 @@ services:
     build: ./shop
     environment:
       DATABASE_URL: postgresql://shop:shop@shop-db:5432/shop
+      LLM_URL: http://fake-llm:8000
     ports:
       - "8003:8000"
     depends_on:
       shop-db:
         condition: service_healthy
+      fake-llm:
+        condition: service_started
+  
         
   fake-llm:
     build: ./fake-llm
