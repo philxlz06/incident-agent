@@ -2,6 +2,9 @@ global:
   scrape_interval: 5s        # read /metrics every 5s
   evaluation_interval: 5s    # check alert rules every 5s (used in task 7)
 
+rule_files:
+  - /etc/prometheus/alerts.yml
+
 scrape_configs:
   - job_name: shop-api
     static_configs:
