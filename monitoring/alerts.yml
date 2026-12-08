@@ -31,3 +31,13 @@ groups:
           severity: warning
         annotations:
           summary: "p95 shop latency is above 3 seconds"
+
+      - alert: LLMRateLimited
+        expr: |
+          sum(rate(shop_llm_calls_total{outcome="rate_limited"}[1m])) > 0.1
+        for: 30s
+        labels:
+          service: shop-api
+          severity: warning
+        annotations:
+          summary: "The LLM provider is rate-limiting the shop (429s)"
