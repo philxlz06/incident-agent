@@ -28,6 +28,8 @@ services:
       DATABASE_URL: postgresql://runtime:runtime@runtime-db:5432/runtime
       WORKFLOW_MODULES: incident_agent.workflows
       PROMETHEUS_URL: http://prometheus:9090
+      SHOP_URL: http://shop-api:8000
+      LLM_PROVIDER_URL: http://fake-llm:8000
     restart: unless-stopped
     env_file: .env
     depends_on:
