@@ -28,6 +28,7 @@ services:
       DATABASE_URL: postgresql://runtime:runtime@runtime-db:5432/runtime
       WORKFLOW_MODULES: incident_agent.workflows
     restart: unless-stopped
+    env_file: .env
     depends_on:
       - runtime-api
       
