@@ -99,7 +99,19 @@ services:
       - "9093:9093"
     depends_on:
       - alert-webhook
-
+    
+  traffic:
+    image: curlimages/curl:8.11.1
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while true; do
+          curl -s -o /dev/null http://shop-api:8000/products
+          curl -s -o /dev/null -X POST http://shop-api:8000/support -H "Content-Type: application/json" -d '{"question":"refund?"}'
+          sleep 1
+        done
+    depends_on:
+      - shop-api
         
 volumes:
   runtime-data:
