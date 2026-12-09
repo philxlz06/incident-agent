@@ -1,6 +1,7 @@
 from incident_agent.tools import summarize_prometheus, probe
 import httpx
 import pytest
+from incident_agent.tools import summarize_activity
 
 
 def ok(result):
@@ -69,3 +70,28 @@ async def test_unknown_target_is_refused():
     async with fake_client(lambda req: httpx.Response(200)) as c:
         out = await probe(c, "fake_llm_admin")
     assert "error" in out
+
+
+def test_counts_connections_by_state():
+    rows = [("active", 0.1, None, "SELECT 1"), ("idle", None, "Client", ""), ("idle", None, "Client", "")]
+    out = summarize_activity(rows, 100)
+    assert out["by_state"] == {"active": 1, "idle": 2}
+    assert out["total_connections"] == 3
+    assert out["max_connections"] == 100
+
+
+def test_long_running_queries_sorted_slowest_first():
+    rows = [
+        ("active", 2.0, None, "q2"),
+        ("active", 9.5, "Lock", "q9"),
+        ("active", 0.2, None, "fast"),
+        ("idle", 50.0, None, "old idle"),
+    ]
+    out = summarize_activity(rows, 100)
+    assert [q["query"] for q in out["long_running"]] == ["q9", "q2"]
+    assert out["long_running"][0]["waiting_on"] == "Lock"
+
+
+def test_at_most_five_long_running():
+    rows = [("active", float(i + 2), None, f"q{i}") for i in range(8)]
+    assert len(summarize_activity(rows, 100)["long_running"]) == 5

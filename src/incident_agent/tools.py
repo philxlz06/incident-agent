@@ -5,6 +5,8 @@ import os
 import time
 import httpx
 from agent_runtime.step import step
+import psycopg
+
 
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://localhost:9090")
 MAX_SERIES = 20
@@ -78,3 +80,58 @@ async def run_probe(target):
     """Probe one allowlisted target (read-only proof of what's broken right now)."""
     async with httpx.AsyncClient(timeout=PROBE_TIMEOUT) as client:
         return await probe(client, target)
+
+
+SHOP_DB_READER_DSN = os.environ.get(
+    "SHOP_DB_READER_DSN", "postgresql://agent_reader:agent_reader@localhost:5434/shop"
+)
+
+ACTIVITY_SQL = """
+SELECT state,
+       EXTRACT(EPOCH FROM now() - query_start)::float AS seconds,
+       wait_event_type,
+       left(query, 200)
+FROM pg_stat_activity
+WHERE datname = 'shop' AND pid <> pg_backend_pid()
+"""
+
+
+async def read_db_activity():
+    """Connect as the read-only user and summarize what shop-db is doing. Never raises."""
+    try:
+        async with await psycopg.AsyncConnection.connect(SHOP_DB_READER_DSN, connect_timeout=3) as conn:
+            cur = await conn.execute(ACTIVITY_SQL)
+            rows = await cur.fetchall()
+            cur = await conn.execute("SHOW max_connections")
+            max_connections = int((await cur.fetchone())[0])
+        return summarize_activity(rows, max_connections)
+    except psycopg.Error as e:
+        return {"reachable": False, "error": str(e)[:300]}
+
+
+@step
+async def db_activity():
+    """Read-only look at shop-db: reachable? connections? slow or stuck queries?"""
+    return await read_db_activity()
+
+
+def summarize_activity(rows, max_connections):
+    """Count connections by state and list the slowest active queries (top 5)."""
+    by_state = {}
+    for state, seconds, waiting_on, query in rows:
+        by_state[state] = by_state.get(state, 0) + 1
+
+    long_running = [
+        {"seconds": round(seconds, 1), "waiting_on": waiting_on, "query": query}
+        for state, seconds, waiting_on, query in rows
+        if state == "active" and seconds is not None and seconds > 1
+    ]
+    long_running.sort(key=lambda q: q["seconds"], reverse=True)
+
+    return {
+        "reachable": True,
+        "total_connections": len(rows),
+        "max_connections": max_connections,
+        "by_state": by_state,
+        "long_running": long_running[:5],
+    }
