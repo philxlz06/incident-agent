@@ -1,0 +1,5 @@
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-08T16:17:28.816680+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-08T19:10:04.365348+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-09T00:21:52.191142+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T15:10:36.579402+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T15:13:17.897653+00:00"}

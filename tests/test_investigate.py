@@ -3,16 +3,16 @@ import pytest
 from agent_runtime.workflow import run_workflow, start_run
 import incident_agent.workflows  # noqa: F401  (registers investigate_incident)
 
-SAMPLE_ALERT = {"alertname": "HighErrorRate", "service": "shop-api", "fingerprint": "abc123"}
+SAMPLE_ALERTS = [{"alertname": "HighErrorRate", "service": "shop-api", "fingerprint": "abc123"}]
 
 
 @pytest.mark.asyncio
 async def test_investigation_completes_with_a_report(conn):
-    run_id = await start_run(conn, "investigate_incident", {"alert": SAMPLE_ALERT})
+    run_id = await start_run(conn, "investigate_incident", {"alerts": SAMPLE_ALERTS})
 
     output = await run_workflow(conn, run_id)
 
-    assert output["alert"] == "HighErrorRate"
+    assert output["alerts"] == ["HighErrorRate"]
     assert "summary" in output
 
     cur = await conn.execute("SELECT status FROM runs WHERE id = %s", (run_id,))

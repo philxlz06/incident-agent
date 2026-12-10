@@ -5,21 +5,27 @@ from agent_runtime.db import DSN
 
 
 async def handle_alerts(conn, payload):
-    """Turn Alertmanager's firing alerts into investigation runs. Same alert, same run."""
-    run_ids = []
-    for alert in payload["alerts"]:
-        if alert["status"] != "firing":           # skip anything that isn't firing
-            continue
-        labels = alert["labels"]
-        incident = {
-            "alertname": labels["alertname"],
-            "service": labels["service"],                  # the shape investigate_incident expects (check workflows.py)
-            "fingerprint": alert["fingerprint"],
+    """One Alertmanager group = one incident = one run (not one run per alert)."""
+    firing = [a for a in payload["alerts"] if a["status"] == "firing"]
+    if not firing:                                   # resolved / nothing firing → no run
+        return []
+
+    # groupKey alone never changes (group_by: [] = one group forever), so add the
+    # earliest start time: same outage → same key, a new outage later → new key.
+    earliest = min(a["startsAt"] for a in firing)
+    key = f"{payload['groupKey']}:{earliest}"
+
+    alerts = [
+        {
+            "alertname": a["labels"]["alertname"],
+            "service": a["labels"].get("service", "unknown"),
+            "fingerprint": a["fingerprint"],
+            "startsAt": a["startsAt"],
         }
-        key = f"{alert['fingerprint']}:{alert['startsAt']}"
-        run_id = await start_run(conn, "investigate_incident", {"alert": incident}, request_key=key)
-        run_ids.append(str(run_id))
-    return run_ids
+        for a in firing
+    ]
+    run_id = await start_run(conn, "investigate_incident", {"alerts": alerts}, request_key=key)
+    return [str(run_id)]
 
 
 app = FastAPI()
