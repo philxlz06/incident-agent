@@ -2,6 +2,7 @@ from incident_agent.tools import summarize_prometheus, probe
 import httpx
 import pytest
 from incident_agent.tools import summarize_activity
+from incident_agent.tools import demux_docker_logs, filter_log_lines, inspect
 
 
 def ok(result):
@@ -95,3 +96,33 @@ def test_long_running_queries_sorted_slowest_first():
 def test_at_most_five_long_running():
     rows = [("active", float(i + 2), None, f"q{i}") for i in range(8)]
     assert len(summarize_activity(rows, 100)["long_running"]) == 5
+
+
+def test_filter_keeps_matching_lines_case_insensitive():
+    text = "INFO ok\nERROR PoolTimeout\nerror again\n\nINFO fine\n"
+    assert filter_log_lines(text, "error") == ["ERROR PoolTimeout", "error again"]
+
+
+def test_filter_without_pattern_keeps_the_most_recent_lines():
+    text = "\n".join(f"line {i}" for i in range(50))
+    out = filter_log_lines(text, None, max_lines=30)
+    assert len(out) == 30
+    assert out[0] == "line 20"
+    assert out[-1] == "line 49"
+
+
+def test_long_lines_are_cut():
+    assert len(filter_log_lines("x" * 1000)[0]) == 300
+
+
+def test_demux_strips_docker_frame_headers():
+    def frame(s):
+        return bytes([1, 0, 0, 0]) + len(s).to_bytes(4, "big") + s
+    assert demux_docker_logs(frame(b"hello\n") + frame(b"world\n")) == "hello\nworld\n"
+
+
+@pytest.mark.asyncio
+async def test_agent_cannot_inspect_its_own_containers():
+    async with fake_client(lambda req: httpx.Response(200, json=[])) as c:
+        out = await inspect(c, "runtime-db")
+    assert "error" in out

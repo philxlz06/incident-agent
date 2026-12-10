@@ -6,6 +6,8 @@ import time
 import httpx
 from agent_runtime.step import step
 import psycopg
+import json
+import struct
 
 
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://localhost:9090")
@@ -135,3 +137,98 @@ def summarize_activity(rows, max_connections):
         "by_state": by_state,
         "long_running": long_running[:5],
     }
+
+DOCKER_PROXY_URL = os.environ.get("DOCKER_PROXY_URL", "http://localhost:2375")
+COMPOSE_PROJECT = os.environ.get("COMPOSE_PROJECT", "incident-agent")
+SERVICES = {"shop-api", "shop-db", "fake-llm"}   # the only containers the agent may look at
+MAX_LOG_LINES = 30
+
+
+async def find_container(client, service):
+    """Return the container id for a compose service in this project, or None."""
+    filters = json.dumps({"label": [
+        f"com.docker.compose.service={service}",
+        f"com.docker.compose.project={COMPOSE_PROJECT}",
+    ]})
+    resp = await client.get(f"{DOCKER_PROXY_URL}/containers/json",
+                            params={"all": "true", "filters": filters})
+    resp.raise_for_status()
+    found = resp.json()
+    return found[0]["Id"] if found else None
+
+
+def summarize_container(info):
+    """Keep the few fields that matter for an incident."""
+    state = info["State"]
+    return {
+        "status": state["Status"],                    # running / exited / restarting
+        "running": state["Running"],
+        "restart_count": info.get("RestartCount", 0),
+        "exit_code": state.get("ExitCode"),
+        "oom_killed": state.get("OOMKilled", False),  # out of memory (M6)
+        "started_at": state.get("StartedAt"),
+        "finished_at": state.get("FinishedAt"),
+        "health": (state.get("Health") or {}).get("Status"),
+    }
+
+
+async def inspect(client, service):
+    """Read-only status of one allowlisted container. Never raises."""
+    if service not in SERVICES:
+        return {"error": f"unknown service: {service}"}
+    try:
+        cid = await find_container(client, service)
+        if cid is None:
+            return {"service": service, "error": "no container found"}
+        resp = await client.get(f"{DOCKER_PROXY_URL}/containers/{cid}/json")
+        resp.raise_for_status()
+        return {"service": service, **summarize_container(resp.json())}
+    except httpx.HTTPError as e:
+        return {"service": service, "error": f"docker proxy unreachable: {e}"}
+
+
+def demux_docker_logs(raw):
+    """Docker sends logs in frames: 8-byte header (stream, 0, 0, 0, 4-byte size) + text. Strip the headers."""
+    out, i = [], 0
+    while i + 8 <= len(raw):
+        size = struct.unpack(">I", raw[i + 4:i + 8])[0]
+        out.append(raw[i + 8:i + 8 + size])
+        i += 8 + size
+    return b"".join(out).decode("utf-8", errors="replace")
+
+
+def filter_log_lines(text, pattern=None, max_lines=MAX_LOG_LINES):
+    """Keep matching lines (case-insensitive), most recent last, each cut to 300 chars."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    if pattern:
+        lines = [line for line in lines if pattern.lower() in line.lower()]
+    return [line[:300] for line in lines[-max_lines:]]
+
+
+async def logs(client, service, pattern=None):
+    """Recent log lines from one allowlisted container, optionally filtered. Never raises."""
+    if service not in SERVICES:
+        return {"error": f"unknown service: {service}"}
+    try:
+        cid = await find_container(client, service)
+        if cid is None:
+            return {"service": service, "error": "no container found"}
+        resp = await client.get(f"{DOCKER_PROXY_URL}/containers/{cid}/logs",
+                                params={"stdout": "1", "stderr": "1", "tail": "300", "timestamps": "1"})
+        resp.raise_for_status()
+        return {"service": service, "pattern": pattern,
+                "lines": filter_log_lines(demux_docker_logs(resp.content), pattern)}
+    except httpx.HTTPError as e:
+        return {"service": service, "error": f"docker proxy unreachable: {e}"}
+
+
+@step
+async def inspect_container(service):
+    async with httpx.AsyncClient(timeout=5) as client:
+        return await inspect(client, service)
+
+
+@step
+async def search_logs(service, pattern=None):
+    async with httpx.AsyncClient(timeout=5) as client:
+        return await logs(client, service, pattern)

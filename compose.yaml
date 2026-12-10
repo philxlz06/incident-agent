@@ -31,6 +31,7 @@ services:
       SHOP_URL: http://shop-api:8000
       LLM_PROVIDER_URL: http://fake-llm:8000
       SHOP_DB_READER_DSN: postgresql://agent_reader:agent_reader@shop-db:5432/shop
+      DOCKER_PROXY_URL: http://docker-proxy:2375
     restart: unless-stopped
     env_file: .env
     depends_on:
@@ -118,6 +119,16 @@ services:
         done
     depends_on:
       - shop-api
+
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:latest   # TODO: pin a version tag before the M5 deploy
+    environment:
+      CONTAINERS: 1          # allow GET /containers/... (list, inspect, logs)
+                             # POST stays 0 by default: stop/restart/delete/exec are refused
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "127.0.0.1:2375:2375"   # reachable from your Mac only, for testing
         
 volumes:
   runtime-data:
