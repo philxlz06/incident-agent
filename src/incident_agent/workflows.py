@@ -9,10 +9,11 @@ async def check_service(service):
 
 
 @workflow
-async def investigate_incident(alert):
-    finding = await check_service(alert["service"])
+async def investigate_incident(alerts):
+    names = [a["alertname"] for a in alerts]
+    finding = await check_service(alerts[0]["service"])
     return {
-        "alert": alert["alertname"],
-        "summary": f"Stub investigation of {alert['service']}",
+        "alerts": names,
+        "summary": f"Stub investigation of {len(alerts)} alert(s): {', '.join(names)}",
         "findings": [finding],
     }
