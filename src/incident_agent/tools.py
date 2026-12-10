@@ -8,6 +8,7 @@ from agent_runtime.step import step
 import psycopg
 import json
 import struct
+from datetime import datetime, timedelta, timezone
 
 
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://localhost:9090")
@@ -232,3 +233,44 @@ async def inspect_container(service):
 async def search_logs(service, pattern=None):
     async with httpx.AsyncClient(timeout=5) as client:
         return await logs(client, service, pattern)
+
+
+DEPLOY_HISTORY = os.environ.get("DEPLOY_HISTORY", "deploys/history.jsonl")
+MAX_DEPLOYS = 10
+
+
+def recent_deploys(lines, now, minutes):
+    """From JSONL deploy records, keep those within the last `minutes`, newest first."""
+    cutoff = now - timedelta(minutes=minutes)
+    found = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+            at = datetime.fromisoformat(record["at"])
+        except (ValueError, KeyError):
+            continue                       # skip broken lines instead of crashing
+        if at >= cutoff:
+            found.append(record)
+    found.sort(key=lambda r: r["at"], reverse=True)
+    return found[:MAX_DEPLOYS]
+
+
+def read_recent_deploys(minutes=60):
+    """Read the deploy history file (read-only). Never raises."""
+    try:
+        with open(DEPLOY_HISTORY) as f:
+            lines = f.readlines()
+    except FileNotFoundError:
+        return {"window_minutes": minutes, "deploys": []}     # no deploys yet, which is a valid answer
+    except OSError as e:
+        return {"error": f"couldn't read deploy history: {e}"}
+    return {"window_minutes": minutes,
+            "deploys": recent_deploys(lines, datetime.now(timezone.utc), minutes)}
+
+
+@step
+async def get_recent_deploys(minutes=60):
+    """Deploys in the last N minutes (max 24h), newest first."""
+    return read_recent_deploys(min(int(minutes), 24 * 60))

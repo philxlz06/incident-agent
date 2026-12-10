@@ -32,8 +32,11 @@ services:
       LLM_PROVIDER_URL: http://fake-llm:8000
       SHOP_DB_READER_DSN: postgresql://agent_reader:agent_reader@shop-db:5432/shop
       DOCKER_PROXY_URL: http://docker-proxy:2375
+      DEPLOY_HISTORY: /deploys/history.jsonl
     restart: unless-stopped
     env_file: .env
+    volumes:
+      - ./deploys:/deploys:ro
     depends_on:
       - runtime-api
       
@@ -66,6 +69,7 @@ services:
 
   shop-api:
     build: ./shop
+    env_file: shop/config.env
     environment:
       DATABASE_URL: postgresql://shop:shop@shop-db:5432/shop
       LLM_URL: http://fake-llm:8000

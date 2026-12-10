@@ -12,6 +12,7 @@ import httpx
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://shop:shop@localhost:5434/shop")
 pool = AsyncConnectionPool(DATABASE_URL, open=False, timeout=3)
+RESPECT_RETRY_AFTER = os.environ.get("LLM_RESPECT_RETRY_AFTER", "true").lower() == "true"
 
 @asynccontextmanager
 async def lifespan(app):
@@ -101,7 +102,7 @@ async def ask_llm(question):
                 LLM_CALLS.labels(outcome="rate_limited" if resp.status_code == 429 else "server_error").inc()
                 if attempt == MAX_RETRIES:
                     raise HTTPException(status_code=503, detail="AI provider unavailable, try again later")
-                retry_after = float(resp.headers.get("retry-after", 0))
+                retry_after = float(resp.headers.get("retry-after", 0)) if RESPECT_RETRY_AFTER else 0
                 await asyncio.sleep(max(retry_after, BACKOFF_BASE * 2 ** attempt))
                 continue
 
