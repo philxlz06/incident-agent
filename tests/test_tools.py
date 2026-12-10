@@ -3,6 +3,9 @@ import httpx
 import pytest
 from incident_agent.tools import summarize_activity
 from incident_agent.tools import demux_docker_logs, filter_log_lines, inspect
+import json
+from datetime import datetime, timezone
+from incident_agent.tools import recent_deploys
 
 
 def ok(result):
@@ -126,3 +129,25 @@ async def test_agent_cannot_inspect_its_own_containers():
     async with fake_client(lambda req: httpx.Response(200, json=[])) as c:
         out = await inspect(c, "runtime-db")
     assert "error" in out
+
+
+NOW = datetime(2026, 12, 10, 15, 0, tzinfo=timezone.utc)
+
+
+def deploy_line(at, changes):
+    return json.dumps({"at": at, "service": "shop-api", "changes": changes})
+
+
+def test_only_recent_deploys_newest_first():
+    lines = [
+        deploy_line("2026-12-10T12:00:00+00:00", {"old": 1}),   # 3 hours ago: outside the window
+        deploy_line("2026-12-10T14:20:00+00:00", {"a": 1}),
+        deploy_line("2026-12-10T14:50:00+00:00", {"b": 2}),
+    ]
+    out = recent_deploys(lines, NOW, 60)
+    assert [d["changes"] for d in out] == [{"b": 2}, {"a": 1}]
+
+
+def test_blank_and_broken_lines_are_skipped():
+    lines = ["", "not json", deploy_line("2026-12-10T14:59:00+00:00", {"c": 3})]
+    assert len(recent_deploys(lines, NOW, 60)) == 1

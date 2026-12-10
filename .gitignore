@@ -9,4 +9,4 @@ wheels/
 # Virtual environments
 .venv
 .env
-faults/ground_truth.jsonl
+faults/ground_truth.jsonldeploys/history.jsonl
