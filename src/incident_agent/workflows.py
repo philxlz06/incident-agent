@@ -1,19 +1,14 @@
-from agent_runtime.step import step
 from agent_runtime.workflow import workflow
-
-
-@step
-async def check_service(service):
-    """Stub tool for M1: pretends to look at a service. Real tools come in M3."""
-    return {"service": service, "status": "not checked yet (stub)"}
+from incident_agent.snapshot import health_snapshot
 
 
 @workflow
 async def investigate_incident(alerts):
     names = [a["alertname"] for a in alerts]
-    finding = await check_service(alerts[0]["service"])
+    snapshot = await health_snapshot()          # task 9: facts first, no AI
+    # task 10: Claude tool-use loop goes here, starting from alerts + snapshot
     return {
         "alerts": names,
-        "summary": f"Stub investigation of {len(alerts)} alert(s): {', '.join(names)}",
-        "findings": [finding],
+        "summary": f"Snapshot for {', '.join(names)}: unhealthy = {snapshot['unhealthy'] or 'nothing'}",
+        "snapshot": snapshot,
     }

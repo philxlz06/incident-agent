@@ -3,3 +3,9 @@
 {"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-09T00:21:52.191142+00:00"}
 {"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T15:10:36.579402+00:00"}
 {"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T15:13:17.897653+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T21:43:43.949579+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T21:48:00.708581+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T21:49:55.915709+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T21:53:19.827947+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T21:54:39.553515+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-10T22:06:08.445380+00:00"}
