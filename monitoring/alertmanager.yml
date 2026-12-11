@@ -2,7 +2,7 @@ route:
   receiver: incident-agent
   group_by: []            # empty = ALL alerts go in one group → one outage = one notification
   group_wait: 30s         # wait 30s so related alerts (ShopDown + HighErrorRate...) arrive together
-  group_interval: 5m     # min gap before sending updates for the same group
+  group_interval: 30s     # min gap before sending updates for the same group
   repeat_interval: 1h     # re-send a still-firing alert at most once an hour
 
 receivers:

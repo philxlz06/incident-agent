@@ -20,4 +20,6 @@ async def test_investigation_completes_with_a_report(conn):
     assert status == "completed"
 
     cur = await conn.execute("SELECT name FROM steps WHERE run_id = %s", (run_id,))
-    assert [row[0] for row in await cur.fetchall()] == ["check_service"]
+    names = [row[0] for row in await cur.fetchall()]
+    assert names[:4] == ["run_probe"] * 4      # snapshot runs probes first
+    assert "check_service" not in names
