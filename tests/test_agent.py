@@ -4,6 +4,7 @@ from agent_runtime.workflow import run_workflow, start_run
 from incident_agent import agent, llm
 import incident_agent.workflows  # noqa: F401  (registers investigate_incident)
 from fake_claude import FakeClaude, text, tool
+import incident_agent.report as reporting
 
 ALERTS = [{"alertname": "HighErrorRate", "service": "shop-api", "fingerprint": "fp1"}]
 
@@ -11,6 +12,11 @@ ALERTS = [{"alertname": "HighErrorRate", "service": "shop-api", "fingerprint": "
 async def run(conn, monkeypatch, replies):
     fake = FakeClaude(replies)
     monkeypatch.setattr(llm, "_client", fake)
+    
+    async def not_confirmed(suspect):          # don't touch real infra in unit tests
+            return False, "test: not checked"
+    monkeypatch.setattr(reporting, "confirm", not_confirmed)
+
     run_id = await start_run(conn, "investigate_incident", {"alerts": ALERTS})
     return await run_workflow(conn, run_id), fake, run_id
 

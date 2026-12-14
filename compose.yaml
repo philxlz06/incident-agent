@@ -33,6 +33,7 @@ services:
       SHOP_DB_READER_DSN: postgresql://agent_reader:agent_reader@shop-db:5432/shop
       DOCKER_PROXY_URL: http://docker-proxy:2375
       DEPLOY_HISTORY: /deploys/history.jsonl
+      DOCKER_ACTIONS_URL: http://docker-actions:2375
     restart: unless-stopped
     env_file: .env
     volumes:
@@ -133,7 +134,20 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
       - "127.0.0.1:2375:2375"   # reachable from your Mac only, for testing
-        
+
+  docker-actions:
+    image: lscr.io/linuxserver/socket-proxy:latest   # TODO: pin a version tag before the M5 deploy
+    environment:
+      ALLOW_START: 1         # POST /containers/{id}/start   (works even with POST=0)
+      ALLOW_RESTARTS: 1      # POST /containers/{id}/restart (also stop/kill)
+      CONTAINERS: 1          # GET /containers/... so we can find ids
+      POST: 0                # everything else that writes (create/delete/exec) stays refused
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true          # the proxy itself can't write to its own filesystem
+    tmpfs:
+      - /run                 # except this one scratch folder it needs
+
 volumes:
   runtime-data:
   shop-data:
