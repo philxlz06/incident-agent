@@ -13,3 +13,5 @@
 {"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-13T03:56:29.707269+00:00"}
 {"scenario": "llm_rate_limit", "cause": "LLM provider is rate-limiting the shop (429)", "started_at": "2026-12-13T04:06:13.208378+00:00"}
 {"scenario": "llm_slow", "cause": "LLM provider is slow (requests time out)", "started_at": "2026-12-13T04:10:21.067159+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-13T23:25:19.040191+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-13T23:49:24.125158+00:00"}
