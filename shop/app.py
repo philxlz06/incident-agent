@@ -1,11 +1,13 @@
 import os
 from contextlib import asynccontextmanager
-
+import logging
+import os
 from fastapi import FastAPI, HTTPException
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 import time
 from fastapi import Request, Response
+from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 import asyncio
 import httpx
@@ -13,7 +15,8 @@ import httpx
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://shop:shop@localhost:5434/shop")
 pool = AsyncConnectionPool(DATABASE_URL, open=False, timeout=3)
 RESPECT_RETRY_AFTER = os.environ.get("LLM_RESPECT_RETRY_AFTER", "true").lower() == "true"
-
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("shop")
 
 def load_config_file(path=os.environ.get("CONFIG_FILE", "/config/config.env")):
     """Read KEY=VALUE lines into the environment at startup.
@@ -92,7 +95,8 @@ class SupportIn(BaseModel):
 
 
 async def ask_llm(question):
-    """Ask the LLM provider. Retries 429/5xx with backoff; gives up cleanly otherwise."""
+    """Ask the LLM provider. Retries 429/5xx with backoff; gives up cleanly otherwise.
+    Every failure logs one line with its cause, so whoever reads the logs sees WHY."""
     payload = {"model": "fake-claude", "max_tokens": 300,
                "messages": [{"role": "user", "content": question}]}
     async with httpx.AsyncClient(timeout=LLM_TIMEOUT) as client:
@@ -103,6 +107,7 @@ async def ask_llm(question):
                 LLM_LATENCY.observe(time.perf_counter() - t)
             except httpx.TimeoutException:
                 LLM_CALLS.labels(outcome="timeout").inc()
+                log.error("LLM call timed out after %ss", LLM_TIMEOUT)
                 raise HTTPException(status_code=504, detail="AI provider timed out")
 
             if resp.status_code == 200:
@@ -110,22 +115,24 @@ async def ask_llm(question):
                     answer = resp.json()["content"][0]["text"]
                 except (KeyError, IndexError, TypeError, ValueError):
                     LLM_CALLS.labels(outcome="malformed").inc()
+                    log.error("LLM sent a malformed response")
                     raise HTTPException(status_code=502, detail="AI provider sent a malformed response")
                 LLM_CALLS.labels(outcome="ok").inc()
                 return answer
 
             if resp.status_code == 429 or resp.status_code >= 500:
                 LLM_CALLS.labels(outcome="rate_limited" if resp.status_code == 429 else "server_error").inc()
+                log.warning("LLM returned %d (attempt %d/%d)", resp.status_code, attempt + 1, MAX_RETRIES + 1)
                 if attempt == MAX_RETRIES:
+                    log.error("LLM unavailable after %d attempts, last status %d", MAX_RETRIES + 1, resp.status_code)
                     raise HTTPException(status_code=503, detail="AI provider unavailable, try again later")
                 retry_after = float(resp.headers.get("retry-after", 0)) if RESPECT_RETRY_AFTER else 0
                 await asyncio.sleep(max(retry_after, BACKOFF_BASE * 2 ** attempt))
                 continue
 
             LLM_CALLS.labels(outcome="unexpected").inc()
-            raise HTTPException(status_code=502, detail=f"AI provider returned {resp.status_code}")
-
-        
+            log.error("LLM returned unexpected status %d", resp.status_code)
+            raise HTTPException(status_code=502, detail=f"AI provider returned {resp.status_code}") 
 @app.post("/support")
 async def support(body: SupportIn):
     return {"answer": await ask_llm(body.question)}
@@ -133,19 +140,25 @@ async def support(body: SupportIn):
 
 @app.middleware("http")
 async def track_requests(request: Request, call_next):
-    """Runs around EVERY request: start a timer, let the endpoint run, record the result."""
+    """Runs around EVERY request: start a timer, let the endpoint run, record the result.
+    Anything the endpoint didn't handle (e.g. DB down) becomes ONE log line with its cause,
+    instead of a long traceback."""
     start = time.perf_counter()
     status = 500                                   # if the endpoint crashes, count it as a 500
     try:
         response = await call_next(request)
         status = response.status_code
         return response
+    except Exception as e:
+        log.error("%s %s failed: %s: %s", request.method, request.url.path, type(e).__name__, e)
+        return JSONResponse({"detail": "internal error"}, status_code=500)
     finally:
         route = request.scope.get("route")
         path = route.path if route else "unmatched"
         REQUESTS.labels(request.method, path, str(status)).inc()
         LATENCY.labels(request.method, path).observe(time.perf_counter() - start)
 
+        
 @app.get("/metrics")
 async def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

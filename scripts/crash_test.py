@@ -30,10 +30,19 @@ def claude_done(run):
             if s["name"] == "ask_claude" and s["status"] == "completed"}
 
 
+def finished(run):
+    """Every completed step (Claude AND tools) -> when it completed."""
+    return {s["seq"]: s["completed_at"] for s in run["steps"] if s["status"] == "completed"}
+
+
 def wait_for(run_id, pred, timeout, what):
     end = time.time() + timeout
     while time.time() < end:
-        run = get_run(run_id)
+        try:
+            run = get_run(run_id)
+        except httpx.TransportError:          # API briefly unreachable (e.g. restarting): retry
+            time.sleep(1)
+            continue
         if pred(run):
             return run
         time.sleep(0.3)
@@ -54,28 +63,29 @@ def main():
         if run["status"] in FINISHED:
             sys.exit("FAIL: run finished before we could kill it, rerun the test")
 
-        before = claude_done(run)
+        before = finished(run)
         old_lease = max(s["lease_version"] for s in run["steps"] if s["lease_version"] is not None)
-        print(f"journal has {len(before)} Claude calls, lease_version={old_lease}. KILLING worker (SIGKILL)")
+        print(f"journal has {len(before)} finished steps ({len(claude_done(run))} Claude calls), "
+              f"lease_version={old_lease}. KILLING worker (SIGKILL)")        
         sh("docker", "compose", "kill", "-s", "KILL", "agent-worker")
 
         time.sleep(2)
         print("status right after kill:", get_run(run_id)["status"], "(expected: running, lease still held)")
 
         print("restarting worker, waiting for the 30s lease to expire...")
-        sh("docker", "compose", "up", "-d", "agent-worker")
+        sh("docker", "compose", "up", "-d", "--no-deps", "agent-worker")        
         final = wait_for(run_id, lambda x: x["status"] in FINISHED, 240, "run to finish after resume")
 
-        after = claude_done(final)
+        after = finished(final)
         redone = [seq for seq, t in before.items() if after.get(seq) != t]
         new_leases = {s["lease_version"] for s in final["steps"] if s["lease_version"] is not None}
 
         assert final["status"] in ("waiting_approval", "completed"), f"run failed: {final.get('error')}"     
-        assert not redone, f"Claude steps re-run after the crash: {redone}"
+        assert not redone, f"steps re-run after the crash: {redone}"        
         assert max(new_leases) > old_lease, "no new lease_version, nothing resumed?"
-        print(f"PASS: {len(before)} Claude calls untouched, resumed on lease_version "
+        print(f"PASS: {len(before)} finished steps untouched, resumed on lease_version "
               f"{max(new_leases)}, run ended at {final['status']} "
-              f"({len(after)} Claude calls total)")
+              f"({len(after)} steps total)")
 
         for a in final["approvals"]:                     # clean up: reject, don't restart anything
             if a["status"] == "pending":
