@@ -16,7 +16,8 @@ MAX_RESULT_CHARS = 4_000      # cap each tool result so one big answer can't eat
 
 SYSTEM = """You are an on-call SRE agent investigating a production incident in a small web shop.
 
-Setup: shop-api (Python web app) uses shop-db (Postgres) and an LLM provider (fake-llm) for /support.
+Setup: shop-api (Python web app) uses shop-db (Postgres) and an external LLM provider for /support.
+You can't see the provider's servers; judge it from shop-api's logs and metrics and the llm_provider probe.
 You start with the firing alerts and a health snapshot (probes, key metrics, container states).
 
 How to investigate:

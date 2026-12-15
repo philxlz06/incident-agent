@@ -141,7 +141,10 @@ def summarize_activity(rows, max_connections):
 
 DOCKER_PROXY_URL = os.environ.get("DOCKER_PROXY_URL", "http://localhost:2375")
 COMPOSE_PROJECT = os.environ.get("COMPOSE_PROJECT", "incident-agent")
-SERVICES = {"shop-api", "shop-db", "fake-llm"}   # the only containers the agent may look at
+# The only containers the agent may look at. NOT fake-llm: it stands in for an external
+# provider (like Anthropic's API) whose servers a real on-call engineer can't see. The agent
+# judges it from outside: shop-api's logs and metrics, and the llm_provider probe.
+SERVICES = {"shop-api", "shop-db"}
 MAX_LOG_LINES = 30
 
 
