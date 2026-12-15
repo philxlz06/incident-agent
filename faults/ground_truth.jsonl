@@ -16,3 +16,6 @@
 {"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-13T23:25:19.040191+00:00"}
 {"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-13T23:49:24.125158+00:00"}
 {"scenario": "bad_deploy", "cause": "bad config deploy: LLM_TIMEOUT set to 0.001s, so /support times out", "started_at": "2026-12-15T03:58:50.591128+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-15T18:27:12.939679+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-15T18:33:21.662151+00:00"}
+{"scenario": "db_down", "cause": "shop-db is down", "started_at": "2026-12-15T18:34:08.281058+00:00"}

@@ -30,6 +30,7 @@ def test_find_suspect():
     assert find_suspect("LLM provider returning 429s") == "llm"
     assert find_suspect("A config deploy set DB_POOL_SIZE=1, starving the database") == "deploy"
     assert find_suspect("unclear") is None
+    assert find_suspect("shop-db stopped, so shop-api can't reach the database. Not caused by a bad deploy.") == "shop-db"
 
 
 def test_confidence_rules():
