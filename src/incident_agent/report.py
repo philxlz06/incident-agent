@@ -9,7 +9,7 @@ SECTIONS = {"ROOT CAUSE": "root_cause", "EVIDENCE": "evidence",
 
 # Order matters: a deploy that broke the DB is a "deploy" cause, so check deploy first.
 SUSPECT_KEYWORDS = [
-    ("deploy", ("deploy", "config change", "configuration change")),
+    ("deploy", ("deploy", "config change", "configuration change", "rollback")),
     ("llm", ("llm", "fake-llm", "rate limit", "rate-limit", "429")),
     ("shop-db", ("shop-db", "database", "postgres")),
     ("shop-api", ("shop-api",)),
