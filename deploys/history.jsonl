@@ -1,2 +1,4 @@
 {"at": "2026-12-10T16:14:19.373079+00:00", "service": "shop-api", "changes": {"LLM_TIMEOUT": {"from": "5", "to": "6"}}}
 {"at": "2026-12-10T16:15:20.204022+00:00", "service": "shop-api", "changes": {"LLM_TIMEOUT": {"from": "6", "to": "5"}}}
+{"at": "2026-12-15T03:58:50.513398+00:00", "service": "shop-api", "changes": {"LLM_TIMEOUT": {"from": "5", "to": "0.001"}}}
+{"at": "2026-12-15T04:01:07.874354+00:00", "service": "shop-api", "changes": {"LLM_TIMEOUT": {"from": "0.001", "to": "5"}}, "rollback_of": "2026-12-15T03:58:50.513398+00:00", "by": "incident-agent"}

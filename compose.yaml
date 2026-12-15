@@ -34,10 +34,12 @@ services:
       DOCKER_PROXY_URL: http://docker-proxy:2375
       DEPLOY_HISTORY: /deploys/history.jsonl
       DOCKER_ACTIONS_URL: http://docker-actions:2375
+      SHOP_CONFIG: /shop/config.env
     restart: unless-stopped
     env_file: .env
     volumes:
-      - ./deploys:/deploys:ro
+      - ./deploys/history.jsonl:/deploys/history.jsonl   # read deploys + append rollback records
+      - ./shop/config.env:/shop/config.env                # only the approved rollback writes this
     depends_on:
       - runtime-api
       
@@ -70,10 +72,11 @@ services:
 
   shop-api:
     build: ./shop
-    env_file: shop/config.env
     environment:
       DATABASE_URL: postgresql://shop:shop@shop-db:5432/shop
       LLM_URL: http://fake-llm:8000
+    volumes:
+      - ./shop/config.env:/config/config.env:ro
     ports:
       - "8003:8000"
     depends_on:

@@ -14,6 +14,22 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://shop:shop@localhost:
 pool = AsyncConnectionPool(DATABASE_URL, open=False, timeout=3)
 RESPECT_RETRY_AFTER = os.environ.get("LLM_RESPECT_RETRY_AFTER", "true").lower() == "true"
 
+
+def load_config_file(path=os.environ.get("CONFIG_FILE", "/config/config.env")):
+    """Read KEY=VALUE lines into the environment at startup.
+    The file is mounted (not env_file), so a plain restart picks up a changed config."""
+    try:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, value = line.split("=", 1)
+                    os.environ[key.strip()] = value.strip()
+    except FileNotFoundError:
+        pass
+
+
+load_config_file()
 @asynccontextmanager
 async def lifespan(app):
     await pool.open()

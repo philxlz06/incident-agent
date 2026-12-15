@@ -32,7 +32,7 @@ def deploy(updates):
         return
     config.update(updates)
     write_config(config)
-    subprocess.run(["docker", "compose", "up", "-d", "shop-api"], check=True)   # restarts with the new config
+    subprocess.run(["docker", "compose", "restart", "shop-api"], check=True)   # mounted config: restart is enough
     record = {"at": datetime.now(timezone.utc).isoformat(), "service": "shop-api", "changes": changes}
     with HISTORY.open("a") as f:
         f.write(json.dumps(record) + "\n")

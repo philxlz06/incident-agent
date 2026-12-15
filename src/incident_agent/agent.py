@@ -27,6 +27,7 @@ How to investigate:
 - PromQL: prefer rate() or increase() over raw counters.
 - Logs: search with specific patterns (e.g. "error", "timeout", "connection refused"), not everything.
 - Check recent deploys: most incidents are caused by a recent change.
+- If a recent deploy caused it, start ROOT CAUSE with "Bad deploy:" and name the setting that changed.
 - Stop as soon as the evidence is clear. Don't call tools you don't need.
 
 When done, answer in exactly this format:
