@@ -151,3 +151,9 @@ def test_only_recent_deploys_newest_first():
 def test_blank_and_broken_lines_are_skipped():
     lines = ["", "not json", deploy_line("2026-12-10T14:59:00+00:00", {"c": 3})]
     assert len(recent_deploys(lines, NOW, 60)) == 1
+
+
+def test_agent_cannot_see_provider_internals():
+    """fake-llm plays an external provider: reading its logs would leak the fault injector."""
+    from incident_agent.tools import SERVICES
+    assert "fake-llm" not in SERVICES
