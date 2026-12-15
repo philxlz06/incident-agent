@@ -37,12 +37,16 @@ def parse_conclusion(text):
 
 
 def find_suspect(root_cause):
-    """Which component does the root cause blame? None if we can't tell."""
+    """Which component does the root cause blame? The one mentioned FIRST: Claude names the
+    cause up front, and later mentions are often things it ruled out ("not a bad deploy")."""
     text = root_cause.lower()
+    best, best_pos = None, len(text)
     for suspect, words in SUSPECT_KEYWORDS:
-        if any(w in text for w in words):
-            return suspect
-    return None
+        for w in words:
+            pos = text.find(w)
+            if pos != -1 and pos < best_pos:
+                best, best_pos = suspect, pos
+    return best
 
 
 async def confirm(suspect):
