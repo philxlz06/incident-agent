@@ -7,7 +7,6 @@ on:
 
 jobs:
   test:
-    
     name: Tests
     runs-on: ubuntu-latest
     services:
@@ -24,7 +23,17 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 10
-    
+    env:
+      DATABASE_URL: postgresql://runtime:runtime@localhost:5432/runtime
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+      - name: Install dependencies
+        run: ~/.local/bin/uv sync --frozen
+      - name: Run tests
+        run: ~/.local/bin/uv run pytest -v
+
   deploy:
     name: Deploy
     needs: test
@@ -55,13 +64,3 @@ jobs:
             sleep 3
           done
           echo "site not healthy after 60s" && exit 1
-    env:
-      DATABASE_URL: postgresql://runtime:runtime@localhost:5432/runtime
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install uv
-        run: curl -LsSf https://astral.sh/uv/install.sh | sh
-      - name: Install dependencies
-        run: ~/.local/bin/uv sync --frozen
-      - name: Run tests
-        run: ~/.local/bin/uv run pytest -v
