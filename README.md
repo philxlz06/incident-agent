@@ -105,19 +105,38 @@ Saved LLM answers are replayed, so a non-deterministic model still produces a re
 - **Human in the loop.** Every change needs approval. High confidence is required to propose one at all.
 - **External provider stays external.** The agent can't read the LLM provider's logs or containers, only what a real on-call engineer could see from outside (this also closed an eval leak).
 
+
 ## Run it locally
 
-Requires Docker and [uv](https://docs.astral.sh/uv/).
+Requires Docker (Docker Desktop or OrbStack, running) and [uv](https://docs.astral.sh/uv/). Uses your own Anthropic key; with `claude-haiku-5-5` an incident costs about a cent.
 
 ```bash
+git clone https://github.com/philxlz06/incident-agent.git
+cd incident-agent
 echo "ANTHROPIC_API_KEY=sk-ant-..." > .env      # gitignored
-docker compose up -d --build
-
-uv run python faults/inject.py db_down           # break something
-# ~1-2 min later the agent investigates and asks for approval
-uv run python scripts/approve.py                 # review and approve or reject
-uv run python faults/inject.py heal              # put everything back
+docker compose up -d --build                    # first build takes a few minutes
 ```
+
+Break something and watch the agent handle it:
+
+```bash
+uv run python faults/inject.py db_down          # take the database down
+# ~1-2 min: the alert fires and the agent starts investigating. Watch it live:
+curl -s "localhost:8001/runs?limit=1"           # latest run: status, steps done
+uv run python scripts/approve.py                # see the diagnosis + proposed fix, approve or reject
+uv run python faults/inject.py heal             # put everything back
+```
+
+Other faults: `llm_rate_limit`, `llm_slow`, `bad_deploy`. Full report of any run: `localhost:8001/runs/<run id>`.
+
+```bash
+uv run --env-file .env python scripts/eval.py --runs 3   # end-to-end eval + baseline (~45 min)
+uv run python scripts/crash_test.py                      # kill -9 the worker mid-run, prove it resumes
+uv run pytest                                            # unit tests (no real infra or LLM calls)
+```
+
+Ports: runtime API 8001, shop 8003, Prometheus 9090, Alertmanager 9093.
+
 
 | Command | What it does |
 |---|---|
