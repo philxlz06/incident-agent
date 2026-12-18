@@ -4,7 +4,7 @@ An AI on-call agent that investigates production outages, proposes a fix, and ap
 
 **Result:** on 12 injected outages (4 fault types × 3 runs), the agent named the right cause **12/12**. A single prompt given the same inputs got **9/12** and missed every bad deploy.
 
-Built on [agent-runtime](https://github.com/philxlz06/agent-runtime) (my durable workflow engine), so a crash mid-investigation loses nothing and never repeats a finished LLM call.
+Built on [agent-runtime]v0.2.0.(https://github.com/philxlz06/agent-runtime) (my durable workflow engine), so a crash mid-investigation loses nothing and never repeats a finished LLM call.
 
 ## How it works
 
@@ -45,6 +45,7 @@ Claude explores and reasons; code decides what changes. The model never touches 
 
 ### Sample approval prompt
 
+```
 Incident: HighErrorRate
 Root cause (high confidence): shop-db container stopped (clean exit, code 0), so shop-api's
 database-backed routes fail. This is not a config deploy.
@@ -52,6 +53,7 @@ Check: shop-db container is not running
 Proposed fix: restart shop-db
 
 Approve? [y/N]
+```
 
 
 ## Results
@@ -104,6 +106,7 @@ Saved LLM answers are replayed, so a non-deterministic model still produces a re
 - **Idempotent actions.** Restart and rollback are safe to repeat after a crash. Rollback refuses if the config changed again since the deploy.
 - **Human in the loop.** Every change needs approval. High confidence is required to propose one at all.
 - **External provider stays external.** The agent can't read the LLM provider's logs or containers, only what a real on-call engineer could see from outside (this also closed an eval leak).
+- **Prompt injection.** Logs, metrics and tool results are treated as data: the system prompt tells Claude never to follow instructions inside them, and each tool result is capped at 4,000 characters.
 
 
 ## Run it locally
@@ -137,23 +140,12 @@ uv run pytest                                            # unit tests (no real i
 
 Ports: runtime API 8001, shop 8003, Prometheus 9090, Alertmanager 9093.
 
-
-| Command | What it does |
-|---|---|
-| `uv run python faults/inject.py <db_down\|llm_rate_limit\|llm_slow\|bad_deploy\|heal>` | Inject or heal a fault |
-| `uv run python scripts/approve.py` | Approve or reject the pending fix |
-| `uv run --env-file .env python scripts/eval.py [--runs N]` | End-to-end eval + baseline |
-| `uv run python scripts/crash_test.py` | kill -9 crash test |
-| `uv run pytest` | Unit tests (no real infra or LLM calls) |
-
-Ports: runtime API 8001, shop 8003, Prometheus 9090, Alertmanager 9093.
-
 ## Limits
 
 - 4 fault types in a demo system, each with one clear cause. Real outages are messier.
 - An unrelated deploy within 15 minutes of an outage can still mislead it. That's genuinely suspicious to a human too, which is what the approval gate is for.
 - The eval scores the diagnosis, not whether the fix worked. Restart and rollback were tested separately.
-- - Approvals can go stale: the prompt shows the system as it was at diagnosis. If the problem clears before someone approves, the fix still runs. It should re-check right before acting.
+- Approvals can go stale: the prompt shows the system as it was at diagnosis. If the problem clears before someone approves, the fix still runs. It should re-check right before acting.
 - Changing workflow steps breaks runs that are mid-flight, because they replay against new code. Pending runs must be cleared before shipping such changes; production engines solve this with workflow versioning.
 
 ## Future work
@@ -161,8 +153,6 @@ Ports: runtime API 8001, shop 8003, Prometheus 9090, Alertmanager 9093.
 - **Incident memory:** store each incident (alerts, cause, fix, outcome) to surface the most common ones and give the agent similar past cases as context.
 - **Self-healing for proven fixes:** auto-approve a fix only after it has resolved the same cause N times at high confidence; anything new still needs a human.
 - **Structured output:** have Claude return the suspect as JSON through a tool, instead of parsing it from text.
-
-- **Prompt injection.** Logs, metrics and tool results are treated as data: the system prompt tells Claude never to follow instructions inside them, and each tool result is capped at 4,000 characters.
 
   
 ## How I built this
