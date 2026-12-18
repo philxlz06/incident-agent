@@ -1,0 +1,77 @@
+# Production overrides, layered on top of compose.yaml.
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# On the server, COMPOSE_FILE in .env makes plain `docker compose ...` use both files.
+#
+# Rules:
+#   - Only Caddy is public (80/443).
+#   - Ports the server itself needs (scripts, fault injector, SSH-tunnel debugging)
+#     are bound to 127.0.0.1. Everything else is unpublished: reachable only
+#     inside the Docker network.
+#   - restart: unless-stopped everywhere, so a reboot brings the stack back.
+#     `docker compose stop` (used by faults/inject.py) still keeps a service down.
+
+services:
+  runtime-db:
+    ports: !reset []
+    restart: unless-stopped
+
+  runtime-api:
+    environment:
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?set ADMIN_API_KEY in .env}
+    ports: !override
+      - "127.0.0.1:8001:8000"   # scripts/approve.py on the server
+    restart: unless-stopped
+
+  alert-webhook:
+    ports: !reset []           # only Alertmanager calls it, over the Docker network
+    restart: unless-stopped
+
+  shop-db:
+    ports: !reset []
+    restart: unless-stopped
+
+  shop-api:
+    ports: !reset []
+    restart: unless-stopped
+
+  fake-llm:
+    ports: !override
+      - "127.0.0.1:8004:8000"   # faults/inject.py flips its mode
+    restart: unless-stopped
+
+  prometheus:
+    ports: !override
+      - "127.0.0.1:9090:9090"   # view via: ssh -L 9090:localhost:9090 incident
+    restart: unless-stopped
+
+  alertmanager:
+    ports: !override
+      - "127.0.0.1:9093:9093"
+    restart: unless-stopped
+
+  traffic:
+    restart: unless-stopped
+
+  docker-proxy:
+    ports: !reset []           # the agent reaches it inside the Docker network
+    restart: unless-stopped
+
+  docker-actions:
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # the HTTPS cert lives here, so restarts don't re-request it
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      - runtime-api
+
+volumes:
+  caddy_data:
+  caddy_config:

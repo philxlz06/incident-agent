@@ -129,7 +129,7 @@ services:
       - shop-api
 
   docker-proxy:
-    image: tecnativa/docker-socket-proxy:latest   # TODO: pin a version tag before the M5 deploy
+    image: tecnativa/docker-socket-proxy:v0.5.0  # TODO: pin a version tag before the M5 deploy
     environment:
       CONTAINERS: 1          # allow GET /containers/... (list, inspect, logs)
                              # POST stays 0 by default: stop/restart/delete/exec are refused
@@ -139,7 +139,7 @@ services:
       - "127.0.0.1:2375:2375"   # reachable from your Mac only, for testing
 
   docker-actions:
-    image: lscr.io/linuxserver/socket-proxy:latest   # TODO: pin a version tag before the M5 deploy
+    image: lscr.io/linuxserver/socket-proxy:3.2.15    # TODO: pin a version tag before the M5 deploy
     environment:
       ALLOW_START: 1         # POST /containers/{id}/start   (works even with POST=0)
       ALLOW_RESTARTS: 1      # POST /containers/{id}/restart (also stop/kill)
