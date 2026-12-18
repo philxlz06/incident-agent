@@ -134,9 +134,20 @@ Ports: runtime API 8001, shop 8003, Prometheus 9090, Alertmanager 9093.
 - 4 fault types in a demo system, each with one clear cause. Real outages are messier.
 - An unrelated deploy within 15 minutes of an outage can still mislead it. That's genuinely suspicious to a human too, which is what the approval gate is for.
 - The eval scores the diagnosis, not whether the fix worked. Restart and rollback were tested separately.
+- - Approvals can go stale: the prompt shows the system as it was at diagnosis. If the problem clears before someone approves, the fix still runs. It should re-check right before acting.
+- Changing workflow steps breaks runs that are mid-flight, because they replay against new code. Pending runs must be cleared before shipping such changes; production engines solve this with workflow versioning.
 
 ## Future work
 
 - **Incident memory:** store each incident (alerts, cause, fix, outcome) to surface the most common ones and give the agent similar past cases as context.
 - **Self-healing for proven fixes:** auto-approve a fix only after it has resolved the same cause N times at high confidence; anything new still needs a human.
 - **Structured output:** have Claude return the suspect as JSON through a tool, instead of parsing it from text.
+
+- **Prompt injection.** Logs, metrics and tool results are treated as data: the system prompt tells Claude never to follow instructions inside them, and each tool result is capped at 4,000 characters.
+
+  
+## How I built this
+
+I built this with Claude as a pair programmer: Claude proposed the design and wrote most of the code. I ran every change, every eval and crash test, and worked through the failures until I understood why things worked.
+
+I can walk through any part in detail: the alert-to-run pipeline, the investigation loop and its limits, how confidence is decided, the approval-gated fixes, crash recovery, and how the eval and baseline are scored.
