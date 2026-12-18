@@ -66,8 +66,10 @@ services:
       - "443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv:ro  
       - caddy_data:/data        # the HTTPS cert lives here, so restarts don't re-request it
       - caddy_config:/config
+      
     restart: unless-stopped
     depends_on:
       - runtime-api

@@ -9,8 +9,9 @@ incident.philx.dev {
 		reverse_proxy runtime-api:8000
 	}
 
-	# Placeholder until the incident page (deploy task 5).
+	# Everything else: the static incident page (site/index.html).
 	handle {
-		respond "incident-agent: live demo page coming soon" 200
+		root * /srv
+		file_server
 	}
 }

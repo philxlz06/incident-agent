@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>incident-agent · live demo</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1c1c1a; --muted:#6b6b66; --line:#e4e4df;
+          --high:#1f7a4d; --medium:#a86a00; --low:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:820px; margin:0 auto; padding:40px 20px 60px; }
+  h1 { font-size:26px; margin:0 0 6px; }
+  .lede { color:var(--muted); margin:0 0 8px; }
+  .links a { color:var(--ink); margin-right:16px; }
+  .status { color:var(--muted); font-size:13px; margin:24px 0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px;
+          padding:16px 18px; margin-bottom:12px; }
+  .top { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .when { color:var(--muted); font-size:13px; }
+  .chip { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px;
+          background:#efefea; margin:0 6px 4px 0; }
+  .alert { background:#fdecea; color:var(--low); font-weight:600; }
+  .conf { font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .conf.high { color:var(--high); } .conf.medium { color:var(--medium); } .conf.low { color:var(--low); }
+  .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em;
+           margin-top:12px; }
+  .cause { font-weight:600; margin:2px 0; }
+  ul { margin:4px 0 0; padding-left:18px; }
+  .empty { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>incident-agent: live demo</h1>
+  <p class="lede">Every few hours a scheduled job breaks a demo shop in one of four ways (database down,
+  LLM rate limit, slow LLM, bad config deploy). Prometheus fires an alert and an AI on-call agent
+  investigates with read-only tools, names a root cause and proposes a fix. Fixes are auto-rejected here,
+  and a scheduled heal puts the shop back.</p>
+  <p class="links">
+    <a href="https://github.com/philxlz06/incident-agent">GitHub</a>
+    <a href="https://runtime.philx.dev">Built on agent-runtime</a>
+  </p>
+  <div class="status" id="status">Loading recent incidents…</div>
+  <div id="incidents"></div>
+</main>
+
+<script>
+// Everything shown comes from the agent (LLM text), so it is only ever inserted with
+// textContent, never innerHTML: a crafted log line can't turn into script on this page.
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function describeAction(rem) {
+  if (!rem) return "none";
+  if (!rem.action) return "no action: " + (rem.reason || "not needed");
+  const a = rem.action;
+  const what = a.type === "restart" ? "restart " + a.service
+             : "roll back the deploy at " + a.deploy_at +
+               (a.changes ? " (" + (typeof a.changes === "string" ? a.changes : JSON.stringify(a.changes)) + ")" : "");
+  if (rem.approved === false) return what + " (auto-rejected: demo mode)";
+  return what + (rem.resolved ? " (approved, resolved)" : " (approved)");
+}
+
+function toolSummary(calls) {
+  const counts = {};
+  for (const c of calls || []) counts[c.tool] = (counts[c.tool] || 0) + 1;
+  return Object.entries(counts).map(([t, n]) => n > 1 ? t + " ×" + n : t);
+}
+
+function card(run) {
+  const c = el("div", "card");
+  const top = el("div", "top");
+  const alerts = el("div");
+  const out = run.output || {};
+  for (const a of out.alerts || [run.status === "completed" ? "alert" : "investigating…"]) {
+    alerts.append(el("span", "chip alert", a));
+  }
+  top.append(alerts, el("span", "when", new Date(run.created_at).toLocaleString()));
+  c.append(top);
+
+  if (run.status !== "completed") {
+    const msg = { running: "Agent is investigating…", pending: "Queued…",
+                  waiting_approval: "Root cause found, fix proposed, waiting for the demo's auto-reject…",
+                  failed: "Run failed: " + (run.error || "unknown error") }[run.status] || run.status;
+    c.append(el("p", "empty", msg));
+    return c;
+  }
+
+  const r = out.report || {};
+  const rc = el("div", "label", "Root cause ");
+  rc.append(el("span", "conf " + (r.confidence || ""), (r.confidence || "?") + " confidence"));
+  c.append(rc, el("div", "cause", r.root_cause || out.summary || "no conclusion"));
+
+  if (r.evidence && r.evidence.length) {
+    c.append(el("div", "label", "Evidence"));
+    const ul = el("ul");
+    for (const e of r.evidence.slice(0, 3)) ul.append(el("li", null, e));
+    c.append(ul);
+  }
+
+  const tools = toolSummary((out.investigation || {}).tool_calls);
+  c.append(el("div", "label", "Tools used"));
+  const t = el("div");
+  if (tools.length) tools.forEach(x => t.append(el("span", "chip", x)));
+  else t.append(el("span", "empty", "none (answered from the health snapshot)"));
+  c.append(t);
+
+  c.append(el("div", "label", "Proposed fix"), el("div", null, describeAction(out.remediation)));
+  return c;
+}
+
+async function load() {
+  const status = document.getElementById("status");
+  try {
+    const runs = await (await fetch("/runs?workflow=investigate_incident&limit=10")).json();
+    const full = await Promise.all(runs.map(r => fetch("/runs/" + r.id).then(x => x.json())));
+    const list = document.getElementById("incidents");
+    list.replaceChildren(...full.map(card));
+    status.textContent = runs.length
+      ? "Last " + runs.length + " incidents · refreshes every 30s"
+      : "No incidents yet: the next scheduled fault will show up here.";
+  } catch (e) {
+    status.textContent = "Couldn't load incidents right now.";
+  }
+}
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>
