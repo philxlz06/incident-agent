@@ -1,4 +1,4 @@
-# incident-agent
+# Incident-agent
 
 An AI on-call agent that investigates production outages, proposes a fix, and applies it only after a human approves.
 
