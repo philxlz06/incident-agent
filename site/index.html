@@ -123,7 +123,7 @@ async function load() {
     const list = document.getElementById("incidents");
     list.replaceChildren(...full.map(card));
     status.textContent = runs.length
-      ? "Last " + runs.length + " incidents · refreshes every 30s"
+      ? "Last " + runs.length + (runs.length === 1 ? " incident" : " incidents") + " · refreshes every 30s"
       : "No incidents yet: the next scheduled fault will show up here.";
   } catch (e) {
     status.textContent = "Couldn't load incidents right now.";

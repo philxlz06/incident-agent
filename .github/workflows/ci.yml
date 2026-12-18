@@ -7,6 +7,7 @@ on:
 
 jobs:
   test:
+    
     name: Tests
     runs-on: ubuntu-latest
     services:
@@ -23,6 +24,37 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 10
+    
+  deploy:
+    name: Deploy
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy               # two merges in a row deploy one after the other, never at once
+    environment:
+      name: production                # shows up under "Deployments" on the repo page
+      url: https://incident.philx.dev
+    steps:
+      - name: Deploy over SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new ubuntu@${{ secrets.DEPLOY_HOST }} '
+            set -e
+            cd ~/incident-agent
+            exec 9>/tmp/demo_cycle.lock && flock -w 600 9    # wait for a running demo cycle to finish
+            git fetch -q origin main && git reset -q --hard origin/main
+            docker compose up -d --build --remove-orphans
+            docker compose up -d --no-deps --force-recreate caddy prometheus alertmanager
+          '
+      - name: Check the site is healthy
+        run: |
+          for i in $(seq 1 20); do
+            curl -fsS "https://incident.philx.dev/runs?limit=1" > /dev/null && curl -fsS https://incident.philx.dev/ | grep -q "incident-agent" && echo "healthy" && exit 0
+            sleep 3
+          done
+          echo "site not healthy after 60s" && exit 1
     env:
       DATABASE_URL: postgresql://runtime:runtime@localhost:5432/runtime
     steps:

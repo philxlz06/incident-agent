@@ -9,4 +9,7 @@ wheels/
 # Virtual environments
 .venv
 .env
-faults/ground_truth.jsonldeploys/history.jsonl
+
+# Runtime logs written by the fault injector
+faults/ground_truth.jsonl
+# (deploys/history.jsonl stays tracked: compose bind-mounts it, so the file must exist)
