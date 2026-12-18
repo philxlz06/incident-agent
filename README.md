@@ -12,7 +12,7 @@ Built on [agent-runtime](https://github.com/philxlz06/agent-runtime) v0.2.0 (my 
 ## How it works
 
 ```mermaid
-%%{init: {"theme": "neutral"}}%%
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#3b4252", "primaryTextColor": "#eceff4", "primaryBorderColor": "#81a1c1", "lineColor": "#81a1c1", "edgeLabelBackground": "#3b4252", "textColor": "#eceff4"}}}%%
 flowchart TD
     subgraph detect["1 · Detect"]
         direction LR
@@ -28,9 +28,9 @@ flowchart TD
         H -->|no| N[No change]
     end
     detect --> run --> act
-    style detect fill:none,stroke:#888
-    style run fill:none,stroke:#888
-    style act fill:none,stroke:#888
+    style detect fill:none,stroke:#81a1c1,color:#81a1c1
+    style run fill:none,stroke:#81a1c1,color:#81a1c1
+    style act fill:none,stroke:#81a1c1,color:#81a1c1
 ```
 
 1. **Detect.** A fault trips a Prometheus alert. Alertmanager groups related alerts, and the webhook turns each outage into exactly one run (deduplicated).
