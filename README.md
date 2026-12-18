@@ -147,6 +147,13 @@ Ports: runtime API 8001, shop 8003, Prometheus 9090, Alertmanager 9093.
 - The eval scores the diagnosis, not whether the fix worked. Restart and rollback were tested separately.
 - Approvals can go stale: the prompt shows the system as it was at diagnosis. If the problem clears before someone approves, the fix still runs. It should re-check right before acting.
 - Changing workflow steps breaks runs that are mid-flight, because they replay against new code. Pending runs must be cleared before shipping such changes; production engines solve this with workflow versioning.
+  
+## How I built this
+
+I built this with Claude as a pair programmer: Claude proposed the design and wrote most of the code. I ran every change, every eval and crash test, and worked through the failures until I understood why things worked.
+
+I can walk through any part in detail: the alert-to-run pipeline, the investigation loop and its limits, how confidence is decided, the approval-gated fixes, crash recovery, and how the eval and baseline are scored.
+
 
 ## Future work
 
@@ -154,9 +161,3 @@ Ports: runtime API 8001, shop 8003, Prometheus 9090, Alertmanager 9093.
 - **Self-healing for proven fixes:** auto-approve a fix only after it has resolved the same cause N times at high confidence; anything new still needs a human.
 - **Structured output:** have Claude return the suspect as JSON through a tool, instead of parsing it from text.
 
-  
-## How I built this
-
-I built this with Claude as a pair programmer: Claude proposed the design and wrote most of the code. I ran every change, every eval and crash test, and worked through the failures until I understood why things worked.
-
-I can walk through any part in detail: the alert-to-run pipeline, the investigation loop and its limits, how confidence is decided, the approval-gated fixes, crash recovery, and how the eval and baseline are scored.
