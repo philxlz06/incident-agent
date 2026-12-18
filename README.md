@@ -23,8 +23,7 @@ flowchart TD
         H{Human<br/>approves?} -->|yes| X[Restart or rollback<br/>then verify]
         H -->|no| N[No change]
     end
-    W --> S
-    A --> H
+    detect --> run --> act
 ```
 
 1. **Detect.** A fault trips a Prometheus alert. Alertmanager groups related alerts, and the webhook turns each outage into exactly one run (deduplicated).
