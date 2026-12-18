@@ -2,9 +2,12 @@
 
 An AI on-call agent that investigates production outages, proposes a fix, and applies it only after a human approves.
 
+**Live demo:** [incident.philx.dev](https://incident.philx.dev): a scheduled job breaks a demo shop every few hours and the agent's investigations show up live.
+
 **Result:** on 12 injected outages (4 fault types × 3 runs), the agent named the right cause **12/12**. A single prompt given the same inputs got **9/12** and missed every bad deploy.
 
-Built on [agent-runtime]v0.2.0.(https://github.com/philxlz06/agent-runtime) (my durable workflow engine), so a crash mid-investigation loses nothing and never repeats a finished LLM call.
+Built on [agent-runtime](https://github.com/philxlz06/agent-runtime) v0.2.0 (my durable workflow engine), so a crash mid-investigation loses nothing and never repeats a finished LLM call.
+
 
 ## How it works
 
