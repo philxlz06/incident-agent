@@ -9,18 +9,22 @@ Built on [agent-runtime](https://github.com/philxlz06/agent-runtime) (my durable
 ## How it works
 
 ```mermaid
-flowchart LR
-    F[Fault] --> P[Prometheus alert]
-    P --> AM[Alertmanager]
-    AM --> W[Webhook<br/>dedup]
-    W --> R[(agent-runtime<br/>Postgres journal)]
-    R --> S[1. Health snapshot]
-    S --> C[2. Claude tool loop<br/>read-only tools]
-    C --> RP[3. Report<br/>suspect + live re-check]
-    RP --> A[4. Plan fix<br/>restart / rollback / none]
-    A --> H{Human approves?}
-    H -->|yes| X[Act, then verify]
-    H -->|no| N[No change]
+flowchart TD
+    subgraph detect["1 · Detect"]
+        direction LR
+        F[Fault] --> P[Prometheus alert] --> AM[Alertmanager] --> W[Webhook<br/>one run per outage]
+    end
+    subgraph run["2 · Investigate (one durable run, journaled in agent-runtime)"]
+        direction LR
+        S[Health snapshot] --> C[Claude tool loop<br/>read-only tools] --> RP[Report<br/>suspect + live re-check] --> A[Plan fix<br/>restart / rollback / none]
+    end
+    subgraph act["3 · Act"]
+        direction LR
+        H{Human<br/>approves?} -->|yes| X[Restart or rollback<br/>then verify]
+        H -->|no| N[No change]
+    end
+    W --> S
+    A --> H
 ```
 
 1. **Detect.** A fault trips a Prometheus alert. Alertmanager groups related alerts, and the webhook turns each outage into exactly one run (deduplicated).
