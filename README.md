@@ -1,0 +1,139 @@
+# Incident-agent
+
+An AI on-call agent that investigates production outages, proposes a fix, and applies it only after a human approves.
+
+**Result:** on 12 injected outages (4 fault types × 3 runs), the agent named the right cause **12/12**. A single prompt given the same inputs got **9/12** and missed every bad deploy.
+
+Built on [agent-runtime](https://github.com/philxlz06/agent-runtime) (my durable workflow engine), so a crash mid-investigation loses nothing and never repeats a finished LLM call.
+
+## How it works
+
+```mermaid
+flowchart LR
+    F[Fault] --> P[Prometheus alert]
+    P --> AM[Alertmanager]
+    AM --> W[Webhook<br/>dedup]
+    W --> R[(agent-runtime<br/>Postgres journal)]
+    R --> S[1. Health snapshot]
+    S --> C[2. Claude tool loop<br/>read-only tools]
+    C --> RP[3. Report<br/>suspect + live re-check]
+    RP --> A[4. Plan fix<br/>restart / rollback / none]
+    A --> H{Human approves?}
+    H -->|yes| X[Act, then verify]
+    H -->|no| N[No change]
+```
+
+1. **Detect.** A fault trips a Prometheus alert. Alertmanager groups related alerts, and the webhook turns each outage into exactly one run (deduplicated).
+2. **Snapshot.** Plain code checks probes, key metrics and container state once, before any AI.
+3. **Investigate.** Claude reads the alerts and snapshot, then calls read-only tools (metrics, logs, probes, container state, DB activity, recent deploys) until it can name a root cause. Capped at 8 turns and 80k tokens.
+4. **Report.** Plain code parses the conclusion, picks the suspect, and re-checks it live. Confidence is high only if the live check confirms it.
+5. **Remediate.** Plain code picks a fix from a fixed menu (restart `shop-db` or `shop-api`, roll back the latest deploy, or nothing), waits for human approval, acts, and verifies the symptom is gone.
+
+### What Claude decides vs. what code decides
+
+| Claude | Plain code |
+|---|---|
+| Which read-only tool to call next | The overall flow and its order |
+| When it has enough evidence | Confidence (live re-check, not Claude's opinion) |
+| The written root cause | Which fix, from a fixed menu |
+| | Waiting for a human before any change |
+
+Claude explores and reasons; code decides what changes. The model never touches production directly.
+
+### Sample approval prompt
+
+Incident: HighErrorRate
+Root cause (high confidence): shop-db container stopped (clean exit, code 0), so shop-api's
+database-backed routes fail. This is not a config deploy.
+Check: shop-db container is not running
+Proposed fix: restart shop-db
+
+Approve? [y/N]
+
+
+## Results
+
+`scripts/eval.py` drives the **real pipeline end to end**: it injects a fault, waits for the alert to start a run, waits for the diagnosis, rejects the approval (it scores the diagnosis, it doesn't fix), and compares the suspect to the known cause.
+
+The **baseline** is the same model, same system prompt and same first message (alerts + snapshot), but one call with no tools. Only the tool loop changes, so the gap is the loop's value.
+
+| Scenario | What breaks | Agent | Baseline |
+|---|---|---|---|
+| `db_down` | shop-db container stops | 3/3 | 3/3 |
+| `llm_rate_limit` | LLM provider returns 429s | 3/3 | 3/3 |
+| `llm_slow` | LLM provider takes ~8s | 3/3 | 3/3 |
+| `bad_deploy` | config deploy sets `LLM_TIMEOUT=0.001` | 3/3 | **0/3** |
+| **Total** | | **12/12** | **9/12** |
+
+- Detection (fault → run started): ~75s average, set by the alert rules (`for: 30s`) and Alertmanager's `group_wait`.
+- Diagnosis (run started → report): ~25s average.
+- Cost: ~11k input tokens per incident for the agent vs ~1.2k for the baseline (`claude-haiku-5-5`).
+
+The baseline handles obvious cases from the snapshot alone. The agent earns its extra tokens when the evidence isn't in the first look: deploy history isn't in the snapshot, so only the agent finds the bad deploy. And a wrong diagnosis means a wrong fix: the baseline's `shop-api` answer would restart shop-api with the same bad config.
+
+Raw results: [`eval/results.jsonl`](eval/results.jsonl).
+
+### A bug the eval caught
+
+An early run scored the agent 10/12. In `llm_slow` it blamed **a deploy, with high confidence**, twice. The deploy it blamed was a 40-minute-old *fix* (`LLM_TIMEOUT 0.001 → 5`) left in the history, and the confirmation check accepted any deploy in the last hour. With that diagnosis, the agent would have proposed rolling the fix back, making the outage worse. Only the approval gate stood in the way.
+
+The fix is layered:
+- **Evidence:** deploys now carry `minutes_ago`, so Claude doesn't do timestamp math.
+- **Prompt (soft):** a deploy only explains an incident if it landed right before the symptoms and plausibly makes things worse.
+- **Code (hard):** the deploy check only counts deploys from the last 15 minutes. A wrong guess stays at medium confidence, and nothing is proposed.
+- **Human:** approval is still required.
+
+Re-run under the same conditions: `llm_slow` went from 1/3 to 3/3.
+
+## Crash safety
+
+Every Claude call and tool call is a journaled step in agent-runtime. `scripts/crash_test.py` SIGKILLs the worker mid-investigation, restarts it, and checks that:
+- the lease expires and a new worker claims the run (`lease_version` goes up),
+- every step that finished before the kill is replayed from the journal, not re-run (Claude isn't called again),
+- the run finishes on the same path.
+
+Saved LLM answers are replayed, so a non-deterministic model still produces a reproducible run after a crash.
+
+## Safety design
+
+- **Read-only investigation.** Claude's tools only read: Prometheus, logs and container state through a read-only Docker socket proxy, and the shop DB through a read-only `agent_reader` role.
+- **Least-privilege actions.** Fixes go through a separate Docker proxy that allows only start and restart, for an allowlist of two services.
+- **Idempotent actions.** Restart and rollback are safe to repeat after a crash. Rollback refuses if the config changed again since the deploy.
+- **Human in the loop.** Every change needs approval. High confidence is required to propose one at all.
+- **External provider stays external.** The agent can't read the LLM provider's logs or containers, only what a real on-call engineer could see from outside (this also closed an eval leak).
+
+## Run it locally
+
+Requires Docker and [uv](https://docs.astral.sh/uv/).
+
+```bash
+echo "ANTHROPIC_API_KEY=sk-ant-..." > .env      # gitignored
+docker compose up -d --build
+
+uv run python faults/inject.py db_down           # break something
+# ~1-2 min later the agent investigates and asks for approval
+uv run python scripts/approve.py                 # review and approve or reject
+uv run python faults/inject.py heal              # put everything back
+```
+
+| Command | What it does |
+|---|---|
+| `uv run python faults/inject.py <db_down\|llm_rate_limit\|llm_slow\|bad_deploy\|heal>` | Inject or heal a fault |
+| `uv run python scripts/approve.py` | Approve or reject the pending fix |
+| `uv run --env-file .env python scripts/eval.py [--runs N]` | End-to-end eval + baseline |
+| `uv run python scripts/crash_test.py` | kill -9 crash test |
+| `uv run pytest` | Unit tests (no real infra or LLM calls) |
+
+Ports: runtime API 8001, shop 8003, Prometheus 9090, Alertmanager 9093.
+
+## Limits
+
+- 4 fault types in a demo system, each with one clear cause. Real outages are messier.
+- An unrelated deploy within 15 minutes of an outage can still mislead it. That's genuinely suspicious to a human too, which is what the approval gate is for.
+- The eval scores the diagnosis, not whether the fix worked. Restart and rollback were tested separately.
+
+## Future work
+
+- **Incident memory:** store each incident (alerts, cause, fix, outcome) to surface the most common ones and give the agent similar past cases as context.
+- **Self-healing for proven fixes:** auto-approve a fix only after it has resolved the same cause N times at high confidence; anything new still needs a human.
+- **Structured output:** have Claude return the suspect as JSON through a tool, instead of parsing it from text.
