@@ -1,0 +1,16 @@
+incident.philx.dev {
+	# Allowlist: the public can only READ runs. Creating runs, approvals and
+	# anything else on runtime-api never leaves the server.
+	@public_read {
+		method GET HEAD
+		path /runs /runs/*
+	}
+	handle @public_read {
+		reverse_proxy runtime-api:8000
+	}
+
+	# Placeholder until the incident page (deploy task 5).
+	handle {
+		respond "incident-agent: live demo page coming soon" 200
+	}
+}
