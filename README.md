@@ -150,7 +150,18 @@ Ports: runtime API 8001, shop 8003, Prometheus 9090, Alertmanager 9093.
 - The eval scores the diagnosis, not whether the fix worked. Restart and rollback were tested separately.
 - Approvals can go stale: the prompt shows the system as it was at diagnosis. If the problem clears before someone approves, the fix still runs. It should re-check right before acting.
 - Changing workflow steps breaks runs that are mid-flight, because they replay against new code. Pending runs must be cleared before shipping such changes; production engines solve this with workflow versioning.
-  
+
+## Deployment
+
+The live demo runs on its own AWS Lightsail box (2 GB) with the same compose stack plus a production override ([`compose.prod.yaml`](compose.prod.yaml)).
+
+- **Only Caddy is public** (HTTPS, ports 80/443). It forwards only read-only `GET /runs` requests to the API; creating runs and approving fixes never leave the server. Every other port is unpublished or bound to localhost.
+- **Secrets** live in a server-only `.env`. Compose refuses to start without a real admin key instead of falling back to the dev one.
+- **CD:** merging to `main` runs the tests, then GitHub Actions SSHes in, resets the server to `main`, rebuilds, and health-checks the live site.
+- **Scheduled faults:** cron runs [`scripts/demo_cycle.sh`](scripts/demo_cycle.sh) every 4 hours: inject a random fault, let the agent investigate, auto-reject its proposed fix, then heal. The agent never acts on the public box.
+- **Incident page:** a static page ([`site/index.html`](site/index.html)) that reads `GET /runs`. Agent text is inserted as plain text only, so a crafted log line can't run as script.
+
+
 ## How I built this
 
 I built this with Claude as a pair programmer: Claude proposed the design and wrote most of the code. I ran every change, every eval and crash test, and worked through the failures until I understood why things worked.
