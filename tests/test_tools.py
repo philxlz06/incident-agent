@@ -157,3 +157,9 @@ def test_agent_cannot_see_provider_internals():
     """fake-llm plays an external provider: reading its logs would leak the fault injector."""
     from incident_agent.tools import SERVICES
     assert "fake-llm" not in SERVICES
+
+
+def test_deploys_say_how_long_ago():
+    """Claude gets minutes_ago directly instead of doing timestamp math."""
+    out = recent_deploys([deploy_line("2026-12-10T14:50:00+00:00", {"b": 2})], NOW, 60)
+    assert out[0]["minutes_ago"] == 10.0
