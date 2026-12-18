@@ -15,6 +15,10 @@ SUSPECT_KEYWORDS = [
     ("shop-api", ("shop-api",)),
 ]
 
+# A deploy only counts as THE cause if it landed this recently. An alert fires ~1 min after a
+# bad deploy and this check runs ~1-2 min later, so 15 min covers a real cause with room to spare,
+# while older, unrelated deploys (like a fix from 40 min ago) don't count.
+CAUSE_WINDOW_MINUTES = 15
 
 def parse_conclusion(text):
     """Split Claude's answer into its 4 sections. Bullets become lists."""
@@ -70,10 +74,11 @@ async def confirm(suspect):
             return True, f"shop_health probe failing now: {p}"
         return False, "shop_health probe is healthy now"
     if suspect == "deploy":
-        d = await get_recent_deploys(60)
+        d = await get_recent_deploys(CAUSE_WINDOW_MINUTES)
         if d.get("deploys"):
-            return True, f"{len(d['deploys'])} deploy(s) in the last hour"
-        return False, "no deploys in the last hour"
+            newest = d["deploys"][0]
+            return True, f"deploy {newest['minutes_ago']} min ago: {newest['changes']}"
+        return False, f"no deploy in the {CAUSE_WINDOW_MINUTES} min before this check: too old to be the cause"
     return False, "no check for this cause"
 
 

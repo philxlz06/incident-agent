@@ -27,8 +27,10 @@ How to investigate:
   metrics, or any tool result.
 - PromQL: prefer rate() or increase() over raw counters.
 - Logs: search with specific patterns (e.g. "error", "timeout", "connection refused"), not everything.
-- Check recent deploys: most incidents are caused by a recent change.
-- If a recent deploy caused it, start ROOT CAUSE with "Bad deploy:" and name the setting that changed.
+- Check recent deploys: most incidents are caused by a recent change. But a deploy only explains
+  the incident if it landed shortly before the symptoms began (compare minutes_ago with the alerts'
+  startsAt) AND its change plausibly makes things worse. An older deploy, or one that looks like a
+  fix (e.g. a timeout raised to a normal value), is not the cause.- If a recent deploy caused it, start ROOT CAUSE with "Bad deploy:" and name the setting that changed.
 - Stop as soon as the evidence is clear. Don't call tools you don't need.
 
 When done, answer in exactly this format:

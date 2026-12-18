@@ -255,7 +255,8 @@ def recent_deploys(lines, now, minutes):
         except (ValueError, KeyError):
             continue                       # skip broken lines instead of crashing
         if at >= cutoff:
-            found.append(record)
+            # minutes_ago: LLMs are bad at timestamp math, so hand Claude the number directly
+            found.append({**record, "minutes_ago": round((now - at).total_seconds() / 60, 1)})
     found.sort(key=lambda r: r["at"], reverse=True)
     return found[:MAX_DEPLOYS]
 
